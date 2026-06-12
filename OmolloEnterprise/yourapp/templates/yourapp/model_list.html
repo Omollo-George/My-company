@@ -1,0 +1,36 @@
+{% extends 'yourapp/base.html' %}
+
+{% block title %}{{ title }} - Omollo Enterprise{% endblock %}
+
+{% block content %}
+    <div class="card">
+        <div class="hero-header">
+            <h2>{{ title }}</h2>
+            <p class="hero-description">Browse your {{ title|lower }} list below. Use the Django admin to add and update records if needed.</p>
+        </div>
+        {% if objects %}
+            <div class="table-card">
+                <table>
+                    <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Record</th>
+                        <th>Created at</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    {% for item in objects %}
+                        <tr>
+                            <td>{{ forloop.counter }}</td>
+                            <td>{{ item }}</td>
+                            <td>{{ item.created_at|default_if_none:'-' }}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p>No {{ title|lower }} found yet. Add records through admin or your data source.</p>
+        {% endif %}
+    </div>
+{% endblock %}

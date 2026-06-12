@@ -1,0 +1,139 @@
+{% extends 'yourapp/base.html' %}
+
+{% block title %}Record a Sale - Omollo Enterprise{% endblock %}
+
+{% block content %}
+    <div class="card">
+        <div class="hero-header">
+            <h2>Record a Sale</h2>
+            <p class="hero-description">Add a new sale to your records. The sales count will increase automatically.</p>
+        </div>
+    </div>
+
+    {% if messages %}
+        <div class="alert-container">
+            {% for message in messages %}
+                <div class="alert alert-success">
+                    {{ message }}
+                    <a href="{% url 'dashboard' %}" style="margin-left: 12px;">View dashboard</a>
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    <div class="card form-card">
+        <form method="post" class="sale-form">
+            {% csrf_token %}
+            
+            <div class="form-section">
+                <h3>Product information</h3>
+                <div class="form-group">
+                    <label for="{{ form.product.id_for_label }}">Product *</label>
+                    {{ form.product }}                    <small class=\"form-hint\">Select a product. Stock availability will be shown dynamically.</small>                    {% if form.product.errors %}
+                        <span class="form-error">{{ form.product.errors.0 }}</span>
+                    {% endif %}
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="{{ form.quantity.id_for_label }}">Quantity *</label>
+                        {{ form.quantity }}
+                        {% if form.quantity.errors %}
+                            <span class="form-error">{{ form.quantity.errors.0 }}</span>
+                        {% endif %}
+                    </div>
+
+                    <div class="form-group">
+                        <label for="{{ form.unit_price.id_for_label }}">Unit price *</label>
+                        {{ form.unit_price }}
+                        {% if form.unit_price.errors %}
+                            <span class="form-error">{{ form.unit_price.errors.0 }}</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-section">
+                <h3>Sale details</h3>
+                <div class="form-group">
+                    <label for="{{ form.employee.id_for_label }}">Employee</label>\n                    {{ form.employee }}
+                    {% if form.employee.errors %}
+                        <span class="form-error">{{ form.employee.errors.0 }}</span>
+                    {% endif %}
+                </div>
+
+                <div class="form-group">
+                    <label for="{{ form.customer_name.id_for_label }}">Customer name</label>
+                    {{ form.customer_name }}
+                    {% if form.customer_name.errors %}
+                        <span class="form-error">{{ form.customer_name.errors.0 }}</span>
+                    {% endif %}
+                </div>
+
+                <div class="form-group">
+                    <label for="{{ form.notes.id_for_label }}">Notes</label>
+                    {{ form.notes }}
+                    {% if form.notes.errors %}
+                        <span class="form-error">{{ form.notes.errors.0 }}</span>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="form-actions">
+                <button type="submit" class="button-primary">Record Sale</button>
+                <a href="{% url 'dashboard' %}" class="button-secondary">Cancel</a>
+            </div>
+        </form>
+    </div>
+
+    <div class="card stats-summary">
+        <h3>Current sales</h3>
+        <p class="stat-value" style="margin: 12px 0 0; font-size: 3rem;">{{ sales_count }}</p>
+        <p class="stat-description">Total sales recorded in the system.</p>
+    </div>
+
+    <style>
+        .alert-container { margin-bottom: 24px; }
+        .alert { 
+            background: rgba(16, 185, 129, 0.1);
+            border: 1px solid rgba(16, 185, 129, 0.3);
+            border-radius: 12px;
+            padding: 16px 20px;
+            color: #065f46;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .form-card { max-width: 680px; }
+        .sale-form { display: grid; gap: 28px; }
+        .form-section { display: grid; gap: 18px; }
+        .form-section h3 { margin: 0 0 12px; }
+        .form-group { display: grid; gap: 8px; }
+        .form-group label { font-weight: 700; color: var(--text); }
+        .form-control {
+            padding: 12px 14px;
+            border: 1px solid rgba(16, 24, 40, 0.12);
+            border-radius: 12px;
+            font-size: 1rem;
+            font-family: inherit;
+            background: white;
+        }
+        .form-control:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+        }
+        textarea.form-control { resize: vertical; }
+        .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+        .form-error { color: #dc2626; font-size: 0.9rem; }
+        .form-hint { color: var(--muted); font-size: 0.9rem; margin-top: 4px; display: block; }
+        .form-actions { display: flex; gap: 12px; margin-top: 20px; }
+        .stats-summary { text-align: center; }
+        .stats-summary h3 { margin-top: 0; }
+        @media (max-width: 600px) {
+            .form-row { grid-template-columns: 1fr; }
+            .form-actions { flex-direction: column; }
+        }
+    </style>
+{% endblock %}

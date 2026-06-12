@@ -1,0 +1,263 @@
+{% extends 'yourapp/base.html' %}
+
+{% block title %}Products - Omollo Enterprise{% endblock %}
+
+{% block content %}
+    <div class="card">
+        <div class="hero-header">
+            <h2>Products</h2>
+            <p class="hero-description">Browse all available products in your catalog with current stock levels.</p>
+        </div>
+        <div class="products-summary">
+            <div class="summary-stat">
+                <span>Total products</span>
+                <span class="summary-stat-value">{{ total_products }}</span>
+            </div>
+            <div class="summary-stat">
+                <span>Total in stock</span>
+                <span class="summary-stat-value">{{ total_stock }}</span>
+            </div>
+            <a href="{% url 'create_product' %}" class="button-primary" style="align-self: center;">+ Add Product</a>
+        </div>
+    </div>
+
+    {% if products %}
+        <div class="products-grid">
+            {% for product in products %}
+                <div class="product-card">
+                    <div class="product-header">
+                        <h3>{{ product.name }}</h3>
+                        {% if product.quantity_in_stock > 0 %}
+                            <span class="stock-badge stock-available">In Stock</span>
+                        {% else %}
+                            <span class="stock-badge stock-low">Out of Stock</span>
+                        {% endif %}
+                    </div>
+
+                    {% if product.description %}
+                        <p class="product-description">{{ product.description|truncatewords:15 }}</p>
+                    {% endif %}
+
+                    <div class="product-details">
+                        <div class="detail-row">
+                            <span class="detail-label">Price</span>
+                            <span class="detail-value">${{ product.price|floatformat:2 }}</span>
+                        </div>
+                        <div class="detail-row">
+                            <span class="detail-label">Available stock</span>
+                            <span class="detail-value stock-number">{{ product.quantity_in_stock }} units</span>
+                        </div>
+                        {% if product.supplier %}
+                            <div class="detail-row">
+                                <span class="detail-label">Supplier</span>
+                                <span class="detail-value">{{ product.supplier.name }}</span>
+                            </div>
+                        {% endif %}
+                        <div class="detail-row">
+                            <span class="detail-label">Added</span>
+                            <span class="detail-value">{{ product.created_at|date:"M d, Y" }}</span>
+                        </div>
+                    </div>
+
+                    <div class="product-actions">
+                        <a href="{% url 'create_sale' %}" class="action-btn action-primary">Sell now</a>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+
+        {% if is_paginated %}
+            <div class="pagination">
+                {% if page_obj.has_previous %}
+                    <a href="?page=1" class="button-secondary">First</a>
+                    <a href="?page={{ page_obj.previous_page_number }}" class="button-secondary">Previous</a>
+                {% endif %}
+
+                <span class="pagination-info">
+                    Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
+                </span>
+
+                {% if page_obj.has_next %}
+                    <a href="?page={{ page_obj.next_page_number }}" class="button-secondary">Next</a>
+                    <a href="?page={{ page_obj.paginator.num_pages }}" class="button-secondary">Last</a>
+                {% endif %}
+            </div>
+        {% endif %}
+    {% else %}
+        <div class="card">
+            <p>No products have been added yet. <a href="{% url 'create_product' %}">Add a product</a> to get started.</p>
+        </div>
+    {% endif %}
+
+    <style>
+        .products-summary {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 18px;
+            margin-top: 24px;
+        }
+
+        .summary-stat {
+            display: grid;
+            gap: 10px;
+            padding: 18px;
+            background: var(--surface-muted);
+            border-radius: 16px;
+            border: 1px solid rgba(59, 130, 246, 0.14);
+        }
+
+        .summary-stat span:first-child {
+            color: var(--muted);
+            font-size: 0.95rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+        }
+
+        .summary-stat-value {
+            font-size: 2rem;
+            font-weight: 700;
+            color: var(--text);
+        }
+
+        .products-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 22px;
+            margin-top: 28px;
+        }
+
+        .product-card {
+            background: var(--surface);
+            border: 1px solid rgba(16, 24, 40, 0.08);
+            border-radius: 20px;
+            padding: 22px;
+            display: grid;
+            gap: 16px;
+        }
+
+        .product-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 12px;
+        }
+
+        .product-header h3 {
+            margin: 0;
+            font-size: 1.25rem;
+            flex: 1;
+        }
+
+        .stock-badge {
+            padding: 6px 12px;
+            border-radius: 999px;
+            font-size: 0.85rem;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .stock-available {
+            background: rgba(16, 185, 129, 0.15);
+            color: #047857;
+        }
+
+        .stock-low {
+            background: rgba(239, 68, 68, 0.15);
+            color: #b91c1c;
+        }
+
+        .product-description {
+            margin: 0;
+            color: var(--muted);
+            line-height: 1.6;
+            font-size: 0.95rem;
+        }
+
+        .product-details {
+            display: grid;
+            gap: 12px;
+            padding: 16px 0;
+            border-top: 1px solid rgba(16, 24, 40, 0.08);
+            border-bottom: 1px solid rgba(16, 24, 40, 0.08);
+        }
+
+        .detail-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .detail-label {
+            color: var(--muted);
+            font-size: 0.9rem;
+            font-weight: 600;
+        }
+
+        .detail-value {
+            color: var(--text);
+            font-weight: 700;
+            font-size: 1rem;
+        }
+
+        .stock-number {
+            color: var(--primary);
+            font-size: 1.1rem;
+        }
+
+        .product-actions {
+            display: flex;
+            gap: 10px;
+        }
+
+        .action-btn {
+            flex: 1;
+            padding: 12px 16px;
+            border-radius: 12px;
+            text-align: center;
+            text-decoration: none;
+            font-weight: 700;
+            font-size: 0.95rem;
+            transition: transform 0.2s ease, background 0.2s ease;
+        }
+
+        .action-primary {
+            background: var(--primary);
+            color: white;
+        }
+
+        .action-primary:hover {
+            background: #1d4ed8;
+            transform: translateY(-1px);
+        }
+
+        .pagination {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 12px;
+            margin-top: 28px;
+            padding-top: 28px;
+            border-top: 1px solid rgba(16, 24, 40, 0.08);
+        }
+
+        .pagination-info {
+            color: var(--muted);
+            font-weight: 600;
+        }
+
+        @media (max-width: 600px) {
+            .products-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .products-summary {
+                grid-template-columns: 1fr;
+            }
+
+            .product-actions {
+                flex-direction: column;
+            }
+        }
+    </style>
+{% endblock %}

@@ -1,0 +1,573 @@
+{% extends 'yourapp/base.html' %}
+
+{% block title %}Facial Registration - Omollo Enterprise{% endblock %}
+
+{% block content %}
+    <div class="card">
+        <div class="hero-header">
+            <h2>Facial Registration</h2>
+            <p class="hero-description">Register employee faces for biometric authentication and attendance tracking.</p>
+        </div>
+
+        {% if not facial_recognition_available %}
+            <div class="alert alert-error">
+                <h3>⚠️ Facial Recognition Unavailable</h3>
+                <p>{{ error_message }}</p>
+                <p>Please install the required dependencies and restart the server.</p>
+            </div>
+        {% else %}
+            <!-- Registration Interface -->
+            <div class="facial-registration-container">
+                <!-- Employee Selection -->
+                <div class="registration-section">
+                    <h3>Select Employee</h3>
+                    <div class="employee-selector">
+                        <select id="employeeSelect" class="form-control">
+                            <option value="">Choose an employee...</option>
+                            {% for employee in employees_without_faces %}
+                                <option value="{{ employee.biometric_id }}">{{ employee.get_full_name }} ({{ employee.biometric_id }})</option>
+                            {% endfor %}
+                        </select>
+                        <button id="checkStatusBtn" class="btn-secondary" disabled>Check Status</button>
+                    </div>
+
+                    {% if employees_with_faces %}
+                        <div class="registered-employees">
+                            <h4>Already Registered Employees</h4>
+                            <div class="employee-grid">
+                                {% for employee in employees_with_faces %}
+                                    <div class="employee-card registered" data-biometric-id="{{ employee.biometric_id }}">
+                                        <div class="employee-info">
+                                            <strong>{{ employee.get_full_name }}</strong>
+                                            <small>{{ employee.biometric_id }}</small>
+                                        </div>
+                                        <div class="status-badge">✓ Registered</div>
+                                        <button class="btn-small re-register-btn" onclick="selectEmployee('{{ employee.biometric_id }}')">Re-register</button>
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    {% endif %}
+                </div>
+
+                <!-- Camera Setup -->
+                <div class="registration-section">
+                    <h3>Camera Setup</h3>
+                    <div class="camera-controls">
+                        <div class="control-group">
+                            <label for="cameraSelect">Camera:</label>
+                            <select id="cameraSelect" class="form-control">
+                                {% for camera in available_cameras %}
+                                    <option value="{{ camera.id }}">Camera {{ camera.id }} ({{ camera.label }})</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="control-group">
+                            <label for="qualitySelect">Image Quality:</label>
+                            <select id="qualitySelect" class="form-control">
+                                <option value="80">80% (Fast)</option>
+                                <option value="90">90% (Balanced)</option>
+                                <option value="95" selected>95% (High Quality)</option>
+                                <option value="100">100% (Maximum)</option>
+                            </select>
+                        </div>
+                        <button id="testCameraBtn" class="btn-secondary">Test Camera</button>
+                    </div>
+                </div>
+
+                <!-- Registration Process -->
+                <div class="registration-section">
+                    <h3>Face Registration</h3>
+                    <div class="registration-process">
+                        <div class="process-step">
+                            <div class="step-number">1</div>
+                            <div class="step-content">
+                                <h4>Position Face</h4>
+                                <p>Ensure good lighting and position your face clearly in the camera view.</p>
+                            </div>
+                        </div>
+                        <div class="process-step">
+                            <div class="step-number">2</div>
+                            <div class="step-content">
+                                <h4>Capture Image</h4>
+                                <p>The system will automatically detect faces and capture high-quality images.</p>
+                            </div>
+                        </div>
+                        <div class="process-step">
+                            <div class="step-number">3</div>
+                            <div class="step-content">
+                                <h4>Register Face</h4>
+                                <p>Facial data is processed and stored securely for future recognition.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="registration-actions">
+                        <button id="startRegistrationBtn" class="btn-primary" disabled>
+                            📸 Start Face Registration
+                        </button>
+                        <div id="registrationStatus" class="status-message"></div>
+                    </div>
+                </div>
+
+                <!-- Registration Results -->
+                <div id="registrationResults" class="registration-section" style="display: none;">
+                    <h3>Registration Complete</h3>
+                    <div class="results-content">
+                        <div class="success-icon">✅</div>
+                        <div class="results-details">
+                            <h4 id="resultsEmployeeName"></h4>
+                            <p id="resultsMessage"></p>
+                            <div class="results-meta">
+                                <span id="resultsTimestamp"></span>
+                                <span id="resultsImageCount"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+    </div>
+
+    <!-- Camera Test Modal -->
+    <div id="cameraTestModal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Camera Test</h3>
+                <button class="modal-close" onclick="closeCameraTest()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="camera-test">
+                    <video id="testCameraFeed" autoplay playsinline style="width: 100%; max-width: 400px;"></video>
+                    <div class="test-controls">
+                        <button id="startTestBtn" class="btn-primary">Start Test</button>
+                        <button id="stopTestBtn" class="btn-secondary" disabled>Stop Test</button>
+                        <div id="testStatus" class="status-message"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+.facial-registration-container {
+    display: flex;
+    flex-direction: column;
+    gap: 2rem;
+}
+
+.registration-section {
+    background: #f9fafb;
+    border-radius: 12px;
+    padding: 1.5rem;
+    border: 1px solid #e5e7eb;
+}
+
+.registration-section h3 {
+    margin: 0 0 1rem 0;
+    color: #1f2937;
+    font-size: 1.25rem;
+}
+
+.employee-selector {
+    display: flex;
+    gap: 1rem;
+    align-items: center;
+    margin-bottom: 1rem;
+}
+
+.employee-selector select {
+    flex: 1;
+}
+
+.registered-employees {
+    margin-top: 1.5rem;
+}
+
+.employee-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    gap: 1rem;
+    margin-top: 0.5rem;
+}
+
+.employee-card {
+    background: white;
+    border-radius: 8px;
+    padding: 1rem;
+    border: 1px solid #e5e7eb;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.employee-card.registered {
+    border-color: #10b981;
+    background: #f0fdf4;
+}
+
+.employee-info strong {
+    display: block;
+    color: #1f2937;
+}
+
+.employee-info small {
+    color: #6b7280;
+}
+
+.status-badge {
+    background: #10b981;
+    color: white;
+    padding: 0.25rem 0.5rem;
+    border-radius: 4px;
+    font-size: 0.75rem;
+    font-weight: 500;
+}
+
+.camera-controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1rem;
+    align-items: end;
+}
+
+.control-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.control-group label {
+    font-weight: 500;
+    color: #374151;
+}
+
+.process-step {
+    display: flex;
+    align-items: flex-start;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+}
+
+.step-number {
+    background: #3b82f6;
+    color: white;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: bold;
+    flex-shrink: 0;
+}
+
+.step-content h4 {
+    margin: 0 0 0.5rem 0;
+    color: #1f2937;
+}
+
+.step-content p {
+    margin: 0;
+    color: #6b7280;
+}
+
+.registration-actions {
+    text-align: center;
+    margin-top: 2rem;
+}
+
+.status-message {
+    margin-top: 1rem;
+    padding: 0.75rem;
+    border-radius: 8px;
+    text-align: center;
+    font-weight: 500;
+}
+
+.status-message.success {
+    background: #d1fae5;
+    color: #065f46;
+    border: 1px solid #a7f3d0;
+}
+
+.status-message.error {
+    background: #fee2e2;
+    color: #991b1b;
+    border: 1px solid #fca5a5;
+}
+
+.status-message.info {
+    background: #dbeafe;
+    color: #1e40af;
+    border: 1px solid #93c5fd;
+}
+
+.results-content {
+    display: flex;
+    align-items: center;
+    gap: 1.5rem;
+    background: white;
+    padding: 2rem;
+    border-radius: 12px;
+    border: 1px solid #10b981;
+}
+
+.success-icon {
+    font-size: 3rem;
+}
+
+.results-details h4 {
+    margin: 0 0 0.5rem 0;
+    color: #065f46;
+}
+
+.results-details p {
+    margin: 0 0 1rem 0;
+    color: #047857;
+}
+
+.results-meta {
+    display: flex;
+    gap: 1rem;
+    font-size: 0.875rem;
+    color: #6b7280;
+}
+
+.camera-test video {
+    border-radius: 8px;
+    border: 1px solid #e5e7eb;
+}
+
+.test-controls {
+    display: flex;
+    gap: 1rem;
+    justify-content: center;
+    margin-top: 1rem;
+}
+
+.btn-small {
+    padding: 0.25rem 0.5rem;
+    font-size: 0.75rem;
+}
+
+.alert {
+    padding: 1rem;
+    border-radius: 8px;
+    margin-bottom: 1rem;
+}
+
+.alert-error {
+    background: #fee2e2;
+    border: 1px solid #fca5a5;
+    color: #991b1b;
+}
+
+@media (max-width: 768px) {
+    .employee-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .camera-controls {
+        grid-template-columns: 1fr;
+    }
+
+    .process-step {
+        flex-direction: column;
+        text-align: center;
+    }
+
+    .results-content {
+        flex-direction: column;
+        text-align: center;
+    }
+}
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Check for employee query parameter and pre-select
+document.addEventListener('DOMContentLoaded', function() {
+    const urlParams = new URLSearchParams(window.location.search);
+    const employeeId = urlParams.get('employee');
+    
+    if (employeeId) {
+        const employeeSelect = document.getElementById('employeeSelect');
+        employeeSelect.value = employeeId;
+        
+        // Trigger change event to update buttons
+        employeeSelect.dispatchEvent(new Event('change'));
+        
+        // Auto-check status
+        setTimeout(() => {
+            document.getElementById('checkStatusBtn').click();
+        }, 500);
+    }
+});
+
+// Employee selection
+document.getElementById('employeeSelect').addEventListener('change', function() {
+    currentBiometricId = this.value;
+    document.getElementById('checkStatusBtn').disabled = !this.value;
+    document.getElementById('startRegistrationBtn').disabled = !this.value;
+});
+
+// Check registration status
+document.getElementById('checkStatusBtn').addEventListener('click', async function() {
+    if (!currentBiometricId) return;
+
+    try {
+        const response = await fetch(`/api/facial/registration-status/${currentBiometricId}/`);
+        const data = await response.json();
+
+        if (data.success) {
+            let message = `${data.employee_name} - `;
+            message += data.is_registered ? 'Registered' : 'Not registered';
+            if (data.stored_images_count > 0) {
+                message += ` (${data.stored_images_count} images stored)`;
+            }
+            showStatus(message, data.is_registered ? 'success' : 'info');
+        } else {
+            showStatus(data.error, 'error');
+        }
+    } catch (error) {
+        showStatus('Error checking status: ' + error.message, 'error');
+    }
+});
+
+// Test camera
+document.getElementById('testCameraBtn').addEventListener('click', function() {
+    document.getElementById('cameraTestModal').style.display = 'flex';
+});
+
+document.getElementById('startTestBtn').addEventListener('click', startCameraTest);
+document.getElementById('stopTestBtn').addEventListener('click', stopCameraTest);
+
+// Start face registration
+document.getElementById('startRegistrationBtn').addEventListener('click', async function() {
+    if (!currentBiometricId) {
+        showStatus('Please select an employee first', 'error');
+        return;
+    }
+
+    const cameraIndex = document.getElementById('cameraSelect').value;
+    const quality = document.getElementById('qualitySelect').value;
+
+    this.disabled = true;
+    this.textContent = '🔄 Processing...';
+
+    try {
+        showStatus('Capturing face image...', 'info');
+
+        const response = await fetch('/api/facial/capture-register/', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                biometric_id: currentBiometricId,
+                camera_index: parseInt(cameraIndex),
+                quality: parseInt(quality)
+            })
+        });
+
+        const data = await response.json();
+
+        if (data.success) {
+            showStatus(data.message, 'success');
+            showRegistrationResults(data);
+            // Refresh the page after 3 seconds to update the employee lists
+            setTimeout(() => location.reload(), 3000);
+        } else {
+            showStatus(data.error, 'error');
+        }
+    } catch (error) {
+        showStatus('Registration failed: ' + error.message, 'error');
+    } finally {
+        this.disabled = false;
+        this.textContent = '📸 Start Face Registration';
+    }
+});
+
+// Camera test functions
+async function startCameraTest() {
+    const cameraIndex = document.getElementById('cameraSelect').value;
+
+    try {
+        if (testStream) {
+            testStream.getTracks().forEach(track => track.stop());
+        }
+
+        const constraints = {
+            video: {
+                deviceId: cameraIndex ? { exact: cameraIndex } : undefined,
+                width: { ideal: 640 },
+                height: { ideal: 480 }
+            }
+        };
+
+        testStream = await navigator.mediaDevices.getUserMedia(constraints);
+        document.getElementById('testCameraFeed').srcObject = testStream;
+
+        document.getElementById('startTestBtn').disabled = true;
+        document.getElementById('stopTestBtn').disabled = false;
+        document.getElementById('testStatus').textContent = 'Camera working properly';
+        document.getElementById('testStatus').className = 'status-message success';
+
+    } catch (error) {
+        document.getElementById('testStatus').textContent = 'Camera error: ' + error.message;
+        document.getElementById('testStatus').className = 'status-message error';
+    }
+}
+
+function stopCameraTest() {
+    if (testStream) {
+        testStream.getTracks().forEach(track => track.stop());
+        testStream = null;
+    }
+
+    document.getElementById('testCameraFeed').srcObject = null;
+    document.getElementById('startTestBtn').disabled = false;
+    document.getElementById('stopTestBtn').disabled = true;
+    document.getElementById('testStatus').textContent = '';
+}
+
+function closeCameraTest() {
+    stopCameraTest();
+    document.getElementById('cameraTestModal').style.display = 'none';
+}
+
+function selectEmployee(biometricId) {
+    document.getElementById('employeeSelect').value = biometricId;
+    currentBiometricId = biometricId;
+    document.getElementById('checkStatusBtn').disabled = false;
+    document.getElementById('startRegistrationBtn').disabled = false;
+}
+
+function showStatus(message, type) {
+    const status = document.getElementById('registrationStatus');
+    status.textContent = message;
+    status.className = 'status-message ' + type;
+    status.style.display = 'block';
+}
+
+function showRegistrationResults(data) {
+    document.getElementById('resultsEmployeeName').textContent = data.employee;
+    document.getElementById('resultsMessage').textContent = data.message;
+    document.getElementById('resultsTimestamp').textContent = new Date().toLocaleString();
+    document.getElementById('resultsImageCount').textContent = data.face_detected ? 'Face detected ✓' : 'Face detection N/A';
+
+    document.getElementById('registrationResults').style.display = 'block';
+}
+
+// Close modals when clicking outside
+document.getElementById('cameraTestModal').addEventListener('click', function(e) {
+    if (e.target === this) {
+        closeCameraTest();
+    }
+});
+</script>
+{% endblock %}

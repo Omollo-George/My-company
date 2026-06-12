@@ -1,0 +1,687 @@
+{% extends 'yourapp/base.html' %}
+
+{% block title %}Facial Recognition Attendance - Omollo Enterprise{% endblock %}
+
+{% block content %}
+    <div class="card">
+        <div class="hero-header">
+            <h2>Facial Recognition Attendance</h2>
+            <p class="hero-description">Use camera-based facial recognition to mark attendance for employees. Ensure proper lighting and clear face visibility for best results.</p>
+        </div>
+
+        <div class="facial-stats">
+            <div class="stat-card">
+                <div class="stat-icon">📸</div>
+                <div class="stat-content">
+                    <span class="stat-value">{{ registered_faces }}</span>
+                    <span class="stat-label">Registered Faces</span>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon">🎥</div>
+                <div class="stat-content">
+                    <span class="stat-value">{{ available_cameras }}</span>
+                    <span class="stat-label">Available Cameras</span>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon">✅</div>
+                <div class="stat-content">
+                    <span class="stat-value">{{ facial_check_ins }}</span>
+                    <span class="stat-label">Facial Check-ins Today</span>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon">🚪</div>
+                <div class="stat-content">
+                    <span class="stat-value">{{ facial_check_outs }}</span>
+                    <span class="stat-label">Facial Check-outs Today</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="facial-grid">
+        <div class="card">
+            <h3>Camera Interface</h3>
+            <div class="camera-section">
+                <div class="camera-controls">
+                    <select id="cameraSelect" class="camera-select">
+                        <option value="">Select Camera</option>
+                    </select>
+                    <button id="refreshCameras" class="btn-secondary" title="Refresh camera list">🔄</button>
+                    <button id="startCamera" class="btn-primary">Start Camera</button>
+                    <button id="stopCamera" class="btn-secondary" disabled>Stop Camera</button>
+                </div>
+
+                <div class="camera-container">
+                    <video id="cameraFeed" autoplay playsinline style="display: none; width: 100%; max-width: 640px; border-radius: 12px;"></video>
+                    <canvas id="cameraCanvas" style="display: none;"></canvas>
+                    <div id="cameraPlaceholder" class="camera-placeholder">
+                        <div class="camera-icon">📹</div>
+                        <p>Select a camera and click "Start Camera" to begin facial recognition</p>
+                    </div>
+                </div>
+
+                <div class="recognition-controls">
+                    <button id="captureAndRecognize" class="btn-success" disabled>Capture & Recognize</button>
+                    <div id="recognitionStatus" class="status-message"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>Recent Facial Recognition Activities</h3>
+            <div id="recentActivities">
+                {% if recent_activities %}
+                    <div class="activity-list">
+                        {% for activity in recent_activities %}
+                            <div class="activity-item">
+                                <div class="activity-employee">
+                                    <strong>{{ activity.employee.get_full_name }}</strong>
+                                    <span class="activity-position">{{ activity.employee.position }}</span>
+                                </div>
+                                <div class="activity-details">
+                                    {% if activity.check_in_device == 'FACIAL_RECOGNITION' and activity.check_in %}
+                                        <span class="activity-type check-in">
+                                            Facial Check-in: {{ activity.check_in|time:"H:i:s" }}
+                                            <small>(Camera)</small>
+                                        </span>
+                                    {% endif %}
+                                    {% if activity.check_out_device == 'FACIAL_RECOGNITION' and activity.check_out %}
+                                        <span class="activity-type check-out">
+                                            Facial Check-out: {{ activity.check_out|time:"H:i:s" }}
+                                            <small>(Camera)</small>
+                                        </span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <p class="no-data">No facial recognition activities recorded today yet.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Face Registration</h3>
+        <p>To register a new face or update an existing one, go to the employee details page and use the facial registration feature.</p>
+        <div class="registration-info">
+            <div class="info-item">
+                <strong>📋 Prerequisites:</strong>
+                <ul>
+                    <li>Employee must be created in the system</li>
+                    <li>Biometric must be enabled for the employee</li>
+                    <li>Good lighting and clear face visibility required</li>
+                </ul>
+            </div>
+            <div class="info-item">
+                <strong>🎯 Best Practices:</strong>
+                <ul>
+                    <li>Face the camera directly</li>
+                    <li>Ensure neutral expression</li>
+                    <li>Remove glasses if they obstruct facial features</li>
+                    <li>Use consistent lighting conditions</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const cameraSelect = document.getElementById('cameraSelect');
+    const startCameraBtn = document.getElementById('startCamera');
+    const stopCameraBtn = document.getElementById('stopCamera');
+    const cameraFeed = document.getElementById('cameraFeed');
+    const cameraCanvas = document.getElementById('cameraCanvas');
+    const cameraPlaceholder = document.getElementById('cameraPlaceholder');
+    const captureBtn = document.getElementById('captureAndRecognize');
+    const statusMessage = document.getElementById('recognitionStatus');
+
+    let stream = null;
+    let currentCameraId = null;
+
+    // Load available cameras using WebRTC
+    async function loadCameras() {
+        try {
+            // Request camera permission and enumerate devices
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            const videoDevices = devices.filter(device => device.kind === 'videoinput');
+
+            cameraSelect.innerHTML = '<option value="">Select Camera</option>';
+            videoDevices.forEach((device, index) => {
+                const option = document.createElement('option');
+                option.value = device.deviceId;
+                option.textContent = device.label || `Camera ${index + 1}`;
+                cameraSelect.appendChild(option);
+            });
+
+            if (videoDevices.length === 0) {
+                showStatus('No cameras found. Please check camera permissions.', 'error');
+            } else {
+                showStatus(`${videoDevices.length} camera(s) found`, 'info');
+            }
+        } catch (error) {
+            console.error('Error loading cameras:', error);
+            if (error.name === 'NotAllowedError') {
+                showStatus('Camera permission denied. Please allow camera access and refresh the page.', 'error');
+            } else {
+                showStatus('Error loading cameras: ' + error.message, 'error');
+            }
+        }
+    }
+
+    // Start camera
+    async function startCamera(cameraId) {
+        try {
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+            }
+
+            const constraints = {
+                video: {
+                    deviceId: cameraId ? { exact: cameraId } : undefined,
+                    width: { ideal: 640, max: Math.min(window.innerWidth - 40, 640) },
+                    height: { ideal: 480, max: Math.min(window.innerHeight - 200, 480) },
+                    facingMode: cameraId ? undefined : 'user' // Default to front camera if no specific device
+                }
+            };
+
+            stream = await navigator.mediaDevices.getUserMedia(constraints);
+
+            cameraFeed.srcObject = stream;
+            cameraFeed.style.display = 'block';
+            cameraPlaceholder.style.display = 'none';
+            startCameraBtn.disabled = true;
+            stopCameraBtn.disabled = false;
+            captureBtn.disabled = false;
+            currentCameraId = cameraId;
+
+            showStatus('Camera started successfully', 'success');
+        } catch (error) {
+            console.error('Error starting camera:', error);
+
+            let errorMessage = 'Error starting camera';
+            if (error.name === 'NotAllowedError') {
+                errorMessage = 'Camera permission denied. Please allow camera access.';
+            } else if (error.name === 'NotFoundError') {
+                errorMessage = 'No camera found. Please check your camera connection.';
+            } else if (error.name === 'NotReadableError') {
+                errorMessage = 'Camera is already in use by another application.';
+            } else if (error.name === 'OverconstrainedError') {
+                errorMessage = 'Camera does not support the requested settings.';
+            } else {
+                errorMessage += ': ' + error.message;
+            }
+
+            showStatus(errorMessage, 'error');
+        }
+    }
+
+    // Stop camera
+    function stopCamera() {
+        if (stream) {
+            stream.getTracks().forEach(track => track.stop());
+            stream = null;
+        }
+
+        cameraFeed.style.display = 'none';
+        cameraPlaceholder.style.display = 'flex';
+        startCameraBtn.disabled = false;
+        stopCameraBtn.disabled = true;
+        captureBtn.disabled = true;
+        currentCameraId = null;
+
+        showStatus('Camera stopped', 'info');
+    }
+
+    // Capture and recognize face
+    async function captureAndRecognize() {
+        if (!cameraFeed.videoWidth) {
+            showStatus('Camera not ready', 'error');
+            return;
+        }
+
+        try {
+            showStatus('Processing facial recognition...', 'info');
+            captureBtn.disabled = true;
+
+            // Capture image from video
+            const canvas = cameraCanvas;
+            const ctx = canvas.getContext('2d');
+            canvas.width = cameraFeed.videoWidth;
+            canvas.height = cameraFeed.videoHeight;
+            ctx.drawImage(cameraFeed, 0, 0);
+
+            // Convert to blob
+            canvas.toBlob(async (blob) => {
+                const formData = new FormData();
+                formData.append('image', blob, 'capture.jpg');
+
+                try {
+                    const response = await fetch('/api/facial/recognize/', {
+                        method: 'POST',
+                        body: formData
+                    });
+
+                    const result = await response.json();
+
+                    if (response.ok) {
+                        if (result.recognized) {
+                            showStatus(`Welcome, ${result.employee_name}! Attendance marked.`, 'success');
+                            // Refresh recent activities
+                            setTimeout(() => location.reload(), 2000);
+                        } else {
+                            showStatus('Face not recognized. Please try again or register first.', 'warning');
+                        }
+                    } else {
+                        showStatus(result.error || 'Recognition failed', 'error');
+                    }
+                } catch (error) {
+                    console.error('Error during recognition:', error);
+                    showStatus('Error during recognition: ' + error.message, 'error');
+                } finally {
+                    captureBtn.disabled = false;
+                }
+            }, 'image/jpeg', 0.9);
+
+        } catch (error) {
+            console.error('Error capturing image:', error);
+            showStatus('Error capturing image: ' + error.message, 'error');
+            captureBtn.disabled = false;
+        }
+    }
+
+    // Show status message
+    function showStatus(message, type) {
+        statusMessage.textContent = message;
+        statusMessage.className = 'status-message ' + type;
+        statusMessage.style.display = 'block';
+
+        setTimeout(() => {
+            statusMessage.style.display = 'none';
+        }, 5000);
+    }
+
+    // Request camera permission on page load
+    async function requestCameraPermission() {
+        try {
+            // Request permission by attempting to get user media briefly
+            const tempStream = await navigator.mediaDevices.getUserMedia({ video: true });
+            tempStream.getTracks().forEach(track => track.stop()); // Stop immediately
+            return true;
+        } catch (error) {
+            console.warn('Camera permission request failed:', error);
+            return false;
+        }
+    }
+
+    // Event listeners
+    cameraSelect.addEventListener('change', function() {
+        // Just update the selected camera, don't start it yet
+        currentCameraId = this.value;
+        if (this.value) {
+            showStatus('Camera selected. Click "Start Camera" to begin.', 'info');
+        }
+    });
+
+    startCameraBtn.addEventListener('click', async function() {
+        const selectedCamera = cameraSelect.value;
+        if (selectedCamera) {
+            await startCamera(selectedCamera);
+        } else {
+            // Try to start default camera
+            await startCamera(null);
+        }
+    });
+
+    document.getElementById('refreshCameras').addEventListener('click', async function() {
+        showStatus('Refreshing camera list...', 'info');
+        await loadCameras();
+    });
+
+    stopCameraBtn.addEventListener('click', function() {
+        stopCamera();
+    });
+
+    captureBtn.addEventListener('click', captureAndRecognize);
+
+    // Load cameras on page load
+    async function initializeCameras() {
+        // First request camera permission
+        const permissionGranted = await requestCameraPermission();
+        if (!permissionGranted) {
+            showStatus('Camera permission is required for facial recognition. Please allow camera access when prompted.', 'warning');
+        }
+
+        // Then load available cameras
+        await loadCameras();
+    }
+
+    // Initialize on page load
+    initializeCameras();
+
+    // Add touch support for mobile devices
+    document.addEventListener('touchstart', function() {}, { passive: true });
+
+    // Handle orientation changes
+    window.addEventListener('orientationchange', function() {
+        // Small delay to allow orientation to complete
+        setTimeout(function() {
+            if (stream) {
+                // Restart camera with new dimensions if active
+                const currentDeviceId = currentCameraId;
+                stopCamera();
+                if (currentDeviceId) {
+                    setTimeout(() => startCamera(currentDeviceId), 500);
+                }
+            }
+        }, 500);
+    });
+
+    // Handle window resize
+    window.addEventListener('resize', function() {
+        // Adjust video size if needed
+        if (cameraFeed && cameraFeed.style.display !== 'none') {
+            const maxWidth = Math.min(window.innerWidth - 40, 640);
+            cameraFeed.style.maxWidth = maxWidth + 'px';
+        }
+    });
+});
+</script>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+.facial-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 16px;
+    margin-top: 20px;
+}
+
+.facial-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    margin-top: 24px;
+}
+
+.camera-section {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.camera-controls {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.camera-select {
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    font-size: 14px;
+}
+
+.btn-primary, .btn-secondary, .btn-success {
+    padding: 10px 16px;
+    border: none;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.btn-secondary {
+    background: var(--muted);
+    color: var(--text);
+}
+
+.btn-secondary:hover {
+    background: var(--border);
+}
+
+.btn-primary {
+    background: var(--primary);
+    color: white;
+}
+
+.btn-primary:hover:not(:disabled) {
+    background: #1d4ed8;
+}
+
+.btn-secondary {
+    background: var(--muted);
+    color: white;
+}
+
+.btn-secondary:hover:not(:disabled) {
+    background: #4b5563;
+}
+
+.btn-success {
+    background: #059669;
+    color: white;
+}
+
+.btn-success:hover:not(:disabled) {
+    background: #047857;
+}
+
+.btn-primary:disabled, .btn-secondary:disabled, .btn-success:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.camera-container {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 300px;
+    border: 2px dashed var(--border);
+    border-radius: 12px;
+    background: var(--surface-muted);
+}
+
+.camera-placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    color: var(--muted);
+    text-align: center;
+}
+
+.camera-icon {
+    font-size: 48px;
+}
+
+.recognition-controls {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+}
+
+.status-message {
+    padding: 12px 16px;
+    border-radius: 8px;
+    font-weight: 600;
+    text-align: center;
+    min-height: 20px;
+    display: none;
+}
+
+.status-message.success {
+    background: #d1fae5;
+    color: #065f46;
+}
+
+.status-message.error {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.status-message.warning {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.status-message.info {
+    background: #dbeafe;
+    color: #1e40af;
+}
+
+.activity-list {
+    max-height: 400px;
+    overflow-y: auto;
+}
+
+.activity-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px;
+    border-bottom: 1px solid var(--border);
+}
+
+.activity-employee {
+    display: flex;
+    flex-direction: column;
+}
+
+.activity-position {
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.activity-details {
+    text-align: right;
+}
+
+.activity-type {
+    display: block;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.activity-type.check-in {
+    color: #059669;
+}
+
+.activity-type.check-out {
+    color: #dc2626;
+}
+
+.registration-info {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    margin-top: 16px;
+}
+
+.info-item {
+    background: var(--surface-muted);
+    padding: 16px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+}
+
+.info-item ul {
+    margin: 8px 0 0;
+    padding-left: 20px;
+}
+
+.info-item li {
+    margin-bottom: 4px;
+    color: var(--text);
+}
+
+.no-data {
+    text-align: center;
+    color: var(--muted);
+    font-style: italic;
+    padding: 40px;
+}
+
+@media (max-width: 768px) {
+    .facial-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .registration-info {
+        grid-template-columns: 1fr;
+    }
+
+    .camera-controls {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+    }
+
+    .camera-controls select,
+    .camera-controls button {
+        width: 100%;
+        text-align: center;
+    }
+
+    .camera-container video {
+        max-width: 100% !important;
+        height: auto;
+    }
+
+    .btn-primary, .btn-secondary, .btn-success {
+        width: 100%;
+        padding: 12px 16px;
+        font-size: 16px; /* Prevent zoom on iOS */
+    }
+
+    .activity-list {
+        max-height: 300px;
+    }
+}
+
+@media (max-width: 480px) {
+    .facial-stats {
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+    }
+
+    .stat-card {
+        min-height: 100px;
+        padding: 16px;
+    }
+
+    .stat-value {
+        font-size: 1.8rem;
+    }
+
+    .camera-section {
+        gap: 16px;
+    }
+
+    .registration-info {
+        gap: 16px;
+    }
+
+    .info-item {
+        padding: 12px;
+    }
+
+    .hero-description {
+        font-size: 0.9rem;
+    }
+}
+</style>
+{% endblock %}

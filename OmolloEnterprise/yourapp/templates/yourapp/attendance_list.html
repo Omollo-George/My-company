@@ -1,0 +1,216 @@
+{% extends 'yourapp/base.html' %}
+
+{% block title %}Attendance Report - Omollo Enterprise{% endblock %}
+
+{% block content %}
+    <div class="card">
+        <div class="hero-header">
+            <h2>Attendance Report</h2>
+            <p class="hero-description">View employee attendance records with check-in and check-out times.</p>
+        </div>
+
+        {% if objects %}
+            <div class="table-card">
+                <table class="attendance-table">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Employee</th>
+                            <th>Date</th>
+                            <th>Check-In Time</th>
+                            <th>Check-Out Time</th>
+                            <th>Status</th>
+                            <th>Duration</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for attendance in objects %}
+                            <tr class="status-{{ attendance.status }}">
+                                <td>{{ forloop.counter }}</td>
+                                <td>{{ attendance.employee.get_full_name }}</td>
+                                <td>{{ attendance.date|date:"M d, Y" }}</td>
+                                <td>
+                                    {% if attendance.check_in %}
+                                        <span class="check-in-time">
+                                            {{ attendance.check_in|time:"H:i:s" }}
+                                            {% if attendance.biometric_check_in %}
+                                                <small class="biometric-badge">🔐</small>
+                                            {% endif %}
+                                        </span>
+                                    {% else %}
+                                        <span class="not-checked">—</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if attendance.check_out %}
+                                        <span class="check-out-time">
+                                            {{ attendance.check_out|time:"H:i:s" }}
+                                            {% if attendance.biometric_check_out %}
+                                                <small class="biometric-badge">🔐</small>
+                                            {% endif %}
+                                        </span>
+                                    {% else %}
+                                        <span class="not-checked">—</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <span class="status-badge status-{{ attendance.status }}">
+                                        {{ attendance.get_status_display }}
+                                    </span>
+                                </td>
+                                <td>
+                                    {% if attendance.check_in and attendance.check_out %}
+                                        <span class="duration-time">
+                                            Full day
+                                        </span>
+                                    {% else %}
+                                        <span class="not-checked">—</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {% if is_paginated %}
+                <div class="pagination">
+                    {% if page_obj.has_previous %}
+                        <a href="?page=1" class="button-secondary">First</a>
+                        <a href="?page={{ page_obj.previous_page_number }}" class="button-secondary">Previous</a>
+                    {% endif %}
+
+                    <span class="pagination-info">
+                        Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
+                    </span>
+
+                    {% if page_obj.has_next %}
+                        <a href="?page={{ page_obj.next_page_number }}" class="button-secondary">Next</a>
+                        <a href="?page={{ page_obj.paginator.num_pages }}" class="button-secondary">Last</a>
+                    {% endif %}
+                </div>
+            {% endif %}
+        {% else %}
+            <p>No attendance records found yet.</p>
+        {% endif %}
+    </div>
+
+    <style>
+        .attendance-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .attendance-table thead {
+            background: var(--primary-soft);
+        }
+
+        .attendance-table th {
+            padding: 14px 16px;
+            text-align: left;
+            font-weight: 700;
+            color: var(--text);
+            border-bottom: 2px solid var(--primary);
+            font-size: 0.9rem;
+        }
+
+        .attendance-table td {
+            padding: 12px 16px;
+            border-bottom: 1px solid rgba(16, 24, 40, 0.08);
+        }
+
+        .attendance-table tbody tr:hover {
+            background: var(--surface-muted);
+        }
+
+        .attendance-table tbody tr.status-present {
+            border-left: 4px solid #10b981;
+        }
+
+        .attendance-table tbody tr.status-absent {
+            border-left: 4px solid #ef4444;
+        }
+
+        .attendance-table tbody tr.status-leave {
+            border-left: 4px solid #f59e0b;
+        }
+
+        .attendance-table tbody tr.status-late {
+            border-left: 4px solid #8b5cf6;
+        }
+
+        .check-in-time,
+        .check-out-time {
+            color: var(--primary);
+            font-weight: 600;
+            font-family: 'Monaco', 'Courier New', monospace;
+        }
+
+        .not-checked {
+            color: var(--muted);
+            font-weight: 500;
+        }
+
+        .duration-time {
+            background: var(--primary-soft);
+            padding: 4px 8px;
+            border-radius: 6px;
+            font-weight: 600;
+            color: var(--primary);
+            display: inline-block;
+            font-family: 'Monaco', 'Courier New', monospace;
+        }
+
+        .status-badge {
+            padding: 6px 12px;
+            border-radius: 999px;
+            font-size: 0.85rem;
+            font-weight: 700;
+            display: inline-block;
+        }
+
+        .status-present {
+            background: rgba(16, 185, 129, 0.15);
+            color: #047857;
+        }
+
+        .status-absent {
+            background: rgba(239, 68, 68, 0.15);
+            color: #b91c1c;
+        }
+
+        .status-leave {
+            background: rgba(245, 158, 11, 0.15);
+            color: #92400e;
+        }
+
+        .status-late {
+            background: rgba(139, 92, 246, 0.15);
+            color: #5b21b6;
+        }
+
+        .biometric-badge {
+            margin-left: 4px;
+            font-size: 0.9rem;
+        }
+
+        .table-card {
+            overflow-x: auto;
+        }
+
+        @media (max-width: 768px) {
+            .attendance-table {
+                font-size: 0.9rem;
+            }
+
+            .attendance-table th,
+            .attendance-table td {
+                padding: 8px 12px;
+            }
+
+            .attendance-table th {
+                white-space: nowrap;
+            }
+        }
+    </style>
+{% endblock %}
